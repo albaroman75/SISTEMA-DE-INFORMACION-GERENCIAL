@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIG Traslados Estudiantiles — Distrito 17D07 Quitumbe (Prototipo BPM)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="prototype-banner" role="note">
+    <strong>PROTOTIPO ACADÉMICO DE DEMOSTRACIÓN (SIG / BPM):</strong>
+    Almacenamiento local en navegador (<code>localStorage</code>) y simulación de perfiles y sistemas
+    (Quipux, AMIE, Carmenta). No utiliza datos personales reales, contraseñas reales ni autenticación productiva.
+  </div>
+
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">17D07</div>
+        <div>
+          <h1>SIG: Gestión de Traslados Estudiantiles y Asignación de Cupos</h1>
+          <p class="subtitle">Dirección Distrital 17D07 Quitumbe – Educación | Flujo BPMN 2.0 Verificable</p>
+        </div>
+      </div>
+
+      <div id="user-session-bar" class="session-bar hidden">
+        <div class="session-info">
+          <span id="active-role-pill" class="role-pill"></span>
+          <span id="active-user-name" class="user-name"></span>
+        </div>
+        <div class="session-actions">
+          <select id="quick-role-switch" class="select-compact" aria-label="Cambio rápido de perfil de demostración">
+            <option value="">Cambiar perfil demo...</option>
+          </select>
+          <button type="button" id="btn-logout" class="btn btn-outline btn-sm">Salir</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- PANTALLA DE ACCESO SIMULADO -->
+    <section id="login-view" class="card login-card">
+      <div class="login-grid">
+        <div>
+          <h2>Ingreso Simulado por Carriles BPMN</h2>
+          <p class="muted">
+            Seleccione o ingrese uno de los cuatro perfiles ficticios correspondientes a los carriles de
+            responsabilidad del diagrama BPMN del Distrito 17D07 Quitumbe.
+          </p>
+
+          <form id="login-form" class="stack-md" novalidate>
+            <div class="form-group">
+              <label for="login-username">Usuario ficticio de demostración</label>
+              <input type="text" id="login-username" placeholder="Ej. rep.ciudadano" autocomplete="off" required />
+            </div>
+            <div class="form-group">
+              <label for="login-password">Clave de demostración</label>
+              <input type="password" id="login-password" placeholder="demo123" autocomplete="off" required />
+            </div>
+            <div id="login-error" class="alert alert-danger hidden" role="alert"></div>
+            <button type="submit" class="btn btn-primary">Ingresar al aplicativo</button>
+          </form>
+        </div>
+
+        <div class="demo-accounts-box">
+          <h3>Perfiles de Prueba (Acceso Rápido)</h3>
+          <p class="muted small">
+            Contraseña común de demostración: <code>demo123</code>. También puede ingresar directamente con un clic:
+          </p>
+          <div id="demo-profiles-list" class="stack-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- APLICATIVO PRINCIPAL -->
+    <section id="app-shell" class="hidden">
+      <nav class="main-nav" aria-label="Navegación principal">
+        <button type="button" class="nav-tab active" data-tab="bandeja">
+          Mi Bandeja Operativa <span id="badge-inbox-count" class="tab-count">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="nueva">
+          Nueva Solicitud (Act. 1)
+        </button>
+        <button type="button" class="nav-tab" data-tab="expedientes">
+          Expedientes y Trazabilidad <span id="badge-all-count" class="tab-count">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="seguimiento">
+          Seguimiento e Indicadores
+        </button>
+      </nav>
+
+      <!-- BANDEJA OPERATIVA DEL ROL -->
+      <section id="tab-bandeja" class="tab-panel">
+        <div class="card role-context-card">
+          <div class="flex-between wrap gap-md">
+            <div>
+              <h2 id="inbox-role-title">Bandeja del Rol</h2>
+              <p id="inbox-role-desc" class="muted"></p>
+            </div>
+            <div class="flex-row gap-sm">
+              <button type="button" id="btn-go-new-from-inbox" class="btn btn-primary btn-sm">
+                + Ingresar Solicitud (Act. 1)
+              </button>
+              <button type="button" id="btn-go-dashboard" class="btn btn-outline btn-sm">
+                Ver Indicadores
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="flex-between wrap gap-sm mb-md">
+            <div>
+              <h3>Trámites pendientes de su competencia</h3>
+              <p class="muted small">
+                Solo se muestran aquí los expedientes cuyo estado actual corresponde al carril BPMN de su perfil activo.
+              </p>
+            </div>
+          </div>
+          <div id="inbox-list"></div>
+        </div>
+      </section>
+
+      <!-- ACTIVIDAD 1: NUEVA SOLICITUD -->
+      <section id="tab-nueva" class="tab-panel hidden">
+        <div id="new-request-restricted" class="card hidden">
+          <div class="alert alert-warning">
+            <strong>Restricción de Carril BPMN (Permisos):</strong>
+            La <strong>Actividad 1 (Ingresar solicitud y documentos habilitantes)</strong> pertenece exclusivamente al perfil
+            <strong>Representante Legal (Solicitante)</strong>. Su perfil actual (<span id="restricted-role-name"></span>)
+            no tiene permiso para registrar solicitudes ciudadanas.
+          </div>
+          <p class="muted mt-sm">
+            Para probar el ingreso de una nueva solicitud, cambie al perfil <code>rep.ciudadano</code> en la barra superior.
+          </p>
+        </div>
+
+        <form id="new-request-form" class="card stack-lg" novalidate>
+          <div class="flex-between wrap gap-sm">
+            <div>
+              <h2>Actividad 1: Ingresar Solicitud de Traslado y Documentos Habilitantes</h2>
+              <p class="muted small">
+                Carril: Representante Legal (Solicitante) | Sistema vinculado: Quipux / Línea
+              </p>
+            </div>
+            <button type="button" id="btn-autofill-demo" class="btn btn-outline btn-sm">
+              Autocompletar datos ficticios de prueba
+            </button>
+          </div>
+
+          <div class="form-section">
+            <h3>1. Datos del Estudiante</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="est-cedula">Cédula ficticia del estudiante (10 dígitos) *</label>
+                <input type="text" id="est-cedula" maxlength="10" placeholder="Ej. 1790009001" required />
+              </div>
+              <div class="form-group">
+                <label for="est-nombres">Nombres y apellidos completos *</label>
+                <input type="text" id="est-nombres" placeholder="Ej. Valentina Sofía Herrera" required />
+              </div>
+              <div class="form-group">
+                <label for="est-nivel">Grado / Nivel educativo *</label>
+                <select id="est-nivel" required></select>
+              </div>
+              <div class="form-group">
+                <label for="est-origen">Institución educativa de origen *</label>
+                <input type="text" id="est-origen" placeholder="Ej. U.E. Fiscal Sur (Demo)" required />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <h3>2. Datos del Representante Legal y Zonificación (Distrito 17D07)</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="rep-cedula">Cédula ficticia del representante (10 dígitos) *</label>
+                <input type="text" id="rep-cedula" maxlength="10" placeholder="Ej. 1780009001" required />
+              </div>
+              <div class="form-group">
+                <label for="rep-nombres">Nombres y apellidos del representante *</label>
+                <input type="text" id="rep-nombres" placeholder="Ej. María Elena Torres (Demo)" required />
+              </div>
+              <div class="form-group">
+                <label for="rep-telefono">Teléfono ficticio *</label>
+                <input type="text" id="rep-telefono" placeholder="Ej. 0990009001" required />
+              </div>
+              <div class="form-group">
+                <label for="rep-correo">Correo electrónico ficticio *</label>
+                <input type="email" id="rep-correo" placeholder="Ej. representante.demo@ejemplo.ec" required />
+              </div>
+              <div class="form-group">
+                <label for="rep-parroquia">Parroquia domiciliaria en Distrito 17D07 *</label>
+                <select id="rep-parroquia" required></select>
+              </div>
+              <div class="form-group">
+                <label for="rep-direccion">Dirección domiciliaria referencial *</label>
+                <input type="text" id="rep-direccion" placeholder="Ej. Av. Quitumbe Ñan y Lira Ñan (Demo)" required />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <h3>3. Institución Solicitada y Motivo del Traslado</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="req-plantel">Institución fiscal solicitada (Catálogo AMIE 17D07) *</label>
+                <select id="req-plantel" required></select>
+              </div>
+              <div class="form-group">
+                <label for="req-motivo">Motivo del traslado *</label>
+                <input type="text" id="req-motivo" placeholder="Ej. Cambio de domicilio / Unificación familiar" required />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <h3>4. Documentos Habilitantes (Simulación de Carga Documental)</h3>
+            <p class="muted small mb-sm">
+              Puede seleccionar un archivo local (solo se registra su nombre como referencia, no se sube a servidores)
+              o marcar la confirmación simulada. Todos los documentos son obligatorios según la regla de Ventanilla.
+            </p>
+            <div class="grid-3">
+              <div class="doc-box">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="doc-cedula-check" />
+                  <span><strong>1. Cédula estudiante y representante *</strong></span>
+                </label>
+                <input type="file" id="doc-cedula-file" accept=".pdf,.png,.jpg,.jpeg" class="file-input" />
+                <small id="doc-cedula-name" class="muted">Sin archivo seleccionado</small>
+              </div>
+              <div class="doc-box">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="doc-planilla-check" />
+                  <span><strong>2. Planilla de servicio básico *</strong></span>
+                </label>
+                <input type="file" id="doc-planilla-file" accept=".pdf,.png,.jpg,.jpeg" class="file-input" />
+                <small id="doc-planilla-name" class="muted">Sin archivo seleccionado</small>
+              </div>
+              <div class="doc-box">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="doc-certificado-check" />
+                  <span><strong>3. Certificado matrícula / promoción *</strong></span>
+                </label>
+                <input type="file" id="doc-certificado-file" accept=".pdf,.png,.jpg,.jpeg" class="file-input" />
+                <small id="doc-certificado-name" class="muted">Sin archivo seleccionado</small>
+              </div>
+            </div>
+          </div>
+
+          <div id="new-request-feedback" class="alert hidden" role="alert"></div>
+
+          <div class="flex-row gap-sm">
+            <button type="submit" class="btn btn-primary">Enviar solicitud a Ventanilla Única</button>
+            <button type="reset" id="btn-reset-new-form" class="btn btn-outline">Limpiar formulario</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- EXPEDIENTES Y TRAZABILIDAD -->
+      <section id="tab-expedientes" class="tab-panel hidden">
+        <div class="card">
+          <div class="flex-between wrap gap-md mb-md">
+            <div>
+              <h2>Registro y Consulta de Expedientes</h2>
+              <p class="muted small">Busque por código Quipux, estudiante, cédula ficticia o filtre por estado y parroquia.</p>
+            </div>
+          </div>
+
+          <div class="filters-bar">
+            <input
+              type="search"
+              id="filter-search"
+              placeholder="Buscar por código QXP, estudiante, cédula o plantel..."
+              aria-label="Buscar expedientes"
+            />
+            <select id="filter-status" aria-label="Filtrar por estado">
+              <option value="">Todos los estados</option>
+            </select>
+            <select id="filter-parroquia" aria-label="Filtrar por parroquia">
+              <option value="">Todas las parroquias</option>
+            </select>
+          </div>
+
+          <div id="requests-table-container" class="table-responsive"></div>
+        </div>
+      </section>
+
+      <!-- SEGUIMIENTO E INDICADORES -->
+      <section id="tab-seguimiento" class="tab-panel hidden">
+        <div class="card mb-md">
+          <div class="flex-between wrap gap-md">
+            <div>
+              <h2>Tablero de Seguimiento e Indicadores Gerenciales</h2>
+              <p class="muted small">
+                Todos los indicadores se calculan dinámicamente en tiempo real a partir de los expedientes almacenados en <code>localStorage</code>.
+              </p>
+            </div>
+            <button type="button" id="btn-restore-demo" class="btn btn-danger-outline btn-sm">
+              Restaurar datos de demostración
+            </button>
+          </div>
+        </div>
+
+        <div id="kpi-grid" class="kpi-grid mb-md"></div>
+
+        <div class="grid-2 mb-md">
+          <div class="card">
+            <h3>Distribución de Expedientes por Estado BPM</h3>
+            <div id="status-breakdown" class="stack-sm mt-md"></div>
+          </div>
+
+          <div class="card">
+            <h3>Capacidad Instalada Simulada (AMIE / Carmenta — Distrito 17D07)</h3>
+            <p class="muted small mb-sm">
+              Los cupos disponibles se descuentan automáticamente al ejecutar la <strong>Actividad 7</strong>.
+              Los planteles con <code>0</code> cupos activan la <strong>Ruta Alternativa (Act. 5)</strong>.
+            </p>
+            <div id="amie-table-container" class="table-responsive"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DETALLE DE EXPEDIENTE Y EJECUCIÓN BPMN -->
+      <section id="detail-panel" class="tab-panel hidden">
+        <div class="mb-sm">
+          <button type="button" id="btn-back-detail" class="btn btn-outline btn-sm">← Volver al listado</button>
+        </div>
+        <div id="detail-content"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>
+      SIG Traslados Estudiantiles — Caso Dirección Distrital 17D07 Quitumbe | Evaluación Práctica «Del modelo BPM al aplicativo funcional» | Prototipo académico sin datos reales.
+    </p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
